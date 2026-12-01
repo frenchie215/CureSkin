@@ -1,44 +1,72 @@
-# Scalp Brain // Commodities 5m (TradingView)
+# Scalp Brain // XAUUSD + NAS100 · 5m (TradingView)
 
-A TradingView indicator for 5-minute scalping on commodities (gold, silver, crude oil, natural gas, etc.).
-It works like the Kalshi Brain dashboard: live dashboard, signals, and a scoreboard of how past signals played out.
-**It doesn't place orders.** You decide and place every trade yourself.
+Tells you **when to enter** and **whether it's a BUY or a SELL** on gold (XAUUSD) and the Nasdaq (NAS100),
+with the exact entry, stop loss and take profit. **It doesn't place orders.** You place every trade yourself.
 
 ## Install (2 minutes)
-1. Open a chart in TradingView and set the timeframe to **5m**.
+1. Open an **XAUUSD** or **NAS100** chart in TradingView and set it to **5m**.
 2. Open the **Pine Editor** tab at the bottom, then **New → Indicator**.
-3. Delete what's there, paste everything from `scalp_brain.pine`, and click **Save**, then **Add to chart**.
+3. Delete what's there, paste everything from `scalp_brain.pine`, click **Save**, then **Add to chart**.
+4. Open a second chart for the other symbol and add it there too. The indicator detects which market it's on
+   (`XAUUSD`, `GOLD`, `NAS100`, `US100`, `USTEC`, `NQ`/`MNQ`, `GC`/`MGC`) and switches presets.
 
-Good symbols: `MGC1!` / `GC1!` (gold), `SIL1!` / `SI1!` (silver), `MCL1!` / `CL1!` (crude), `NG1!` (nat gas),
-or broker CFDs like `XAUUSD`. On CFDs with no volume the VWAP filter switches itself off.
+## Reading the panel (top right)
+The big box at the top is the answer:
 
-## The signal
-**BUY** when *all* of these are true on a closed 5m bar (SELL is the mirror image):
-- 9 EMA crosses above 21 EMA
-- price is above the 200 EMA (5m trend up)
-- the 15m trend is up (last closed 15m bar above its 50 EMA)
-- price is above VWAP
-- RSI is between 50 and 70 (momentum, but not stretched)
+| Panel says | What to do |
+|---|---|
+| **▲ BUY NOW** (bright green) | A BUY just confirmed on the candle that closed. Enter now and set the **SL** and **TP** shown under it. |
+| **▼ SELL NOW** (bright red) | Same, for a sell. |
+| **▲ IN BUY · hold** / **▼ IN SELL · hold** | You're in a trade. Leave your SL and TP alone. The trade closes at TP, at SL, or after 1 hour. |
+| **GET READY · BUY/SELL forming** | Trend is lined up and a trigger is close. Get ready, but **only enter if BUY NOW appears**. |
+| **WAIT · no setup yet** | Do nothing. The checklist shows which conditions are ✗. |
+| **WAIT · outside best hours** | Do nothing until the trading hours below. |
 
-Each trade gets a **stop = 1× ATR** and a **target = 1.5× ATR**, drawn on the chart. If neither is hit within 12 bars (1 hour), it's closed at market.
+The chart also shows a **BUY** or **SELL** label with the entry, SL and TP, and draws dashed green (TP) and red (SL) lines.
 
-## The dashboard
-- **Top right:** price, countdown to bar close, 5m and 15m trend, distance from VWAP, RSI, ATR in ticks, the open trade with its live P/L in R.
-- **Scoreboard:** every signal on the loaded chart history, scored with your trading costs subtracted.
-  - **R** = multiples of what you risked. +1.5R is a full target and −1R is a full stop.
-  - **Win rate** turns green only if it beats the break-even rate for your target/stop ratio (40% at 1.5:1).
-  - **Profit factor** above 1.0 means the signals made more than they lost on this chart.
-- **Bottom right:** the last 35 trades in green and red, like the results grid in the video.
+### The checklist (all ✓ in one column = signal)
+| Check | BUY needs | SELL needs |
+|---|---|---|
+| Best trading hours | inside the hours below | same |
+| 5m trend | price above 200 EMA | price below 200 EMA |
+| 15m trend | 15m close above its 50 EMA | below |
+| VWAP side | price above VWAP | below |
+| RSI zone | 50–72 | 28–50 |
+| Trigger candle | 9 EMA crosses up through 21 EMA, **or** price dips into the 9 EMA and closes back above it with a green candle | the mirror image |
 
-## Alerts
-Click **Alert → Condition: Scalp Brain → "Any alert() function call"**. You'll get
-`MGC1! BUY @ 2650.3 | TP 2652.1 | SL 2649.1` on entries and a message with the R result on exits.
+Signals only appear **when a 5m candle closes**, so they never flicker or disappear. Watch the "Candle closes in" countdown.
 
-## Tuning
-Everything is in the indicator's **Settings**: EMA lengths, RSI band, ATR stop and target, max bars, session filter (e.g. only trade the 08:00 to 13:30 Chicago session), and **cost per trade in ticks**.
-Set the cost honestly (spread + commission + slippage). On micros, 1 to 2 ticks is typical. A system that only works with zero costs doesn't work.
+## Trading hours (New York time, editable)
+- **XAUUSD:** 03:00–11:30, from the London open through the New York morning, when gold moves most.
+- **NAS100:** 09:35–11:30 and 13:30–15:45. This skips the first 5 minutes after the open and the lunch chop.
 
-## Be careful
-- Scoring uses bar highs and lows, so it can't know which came first inside a bar. If the stop and target are both touched in one bar, it counts as a loss.
-- The scoreboard only covers the history TradingView has loaded (usually a few weeks of 5m bars). Check several symbols and time periods.
-- Do what the video's creator did: **record first, then trade.** Paper-trade it (TradingView has a free paper-trading account) until the scoreboard and your own results agree, then start with one micro contract.
+**News:** the indicator can't see the economic calendar. Don't take signals in the 15 minutes around CPI, NFP, FOMC
+or Powell speeches. Gold and NAS100 can jump right through your stop.
+
+## Stop loss and take profit
+- **Stop = 1× ATR** (shown as "Stop size now" in the panel) and **target = 1.5× ATR**. Both prices are printed for you.
+- If neither is hit within 12 candles (1 hour), close the trade at market. The panel shows the bar count.
+- **Lot size:** risk the same small amount every trade (e.g. 0.5–1% of the account). Most MT4/MT5 and TradingView position tools
+  let you enter the stop price and work out the lots. Contract sizes differ between brokers, so the indicator doesn't guess.
+
+## The scoreboard: is it working on *your* broker's chart?
+It scores every past signal on the loaded history, with costs subtracted:
+- **R** = multiples of what you risked. +1.5R is a full target and −1R is a full stop.
+- **Win rate** turns green only if it beats the break-even rate (40% at 1.5:1).
+- **Profit factor** above 1.0 means the signals made more than they lost on this chart.
+- Set your real costs in Settings → *Stop loss / take profit*: default **0.35** for gold, **1.5 points** for NAS100.
+  If your spread is wider, raise them.
+
+If the scoreboard is red on a symbol, **don't trade it**. Try the *Entry type* setting (cross only / pullback only),
+or the trading hours, and check again.
+
+## Alerts (so you don't have to stare at the chart)
+On each chart: **Alert → Condition: Scalp Brain → "Any alert() function call" → Create**. Turn on app or phone notifications. You'll get:
+- `XAUUSD GET READY: BUY setup forming`
+- `XAUUSD BUY NOW @ 2650.30 | SL 2648.10 | TP 2653.60`
+- `XAUUSD CLOSE BUY (take profit) +1.38R @ 2653.60`
+
+## Be honest with yourself
+- If the stop and target are both touched inside one candle, the scoreboard counts it as a loss, because it can't tell which came first.
+- The scoreboard only covers the history TradingView has loaded (a few weeks of 5m bars).
+- **Paper-trade first** (TradingView has a free paper-trading account). Once your results match the scoreboard for a couple of weeks, go live with the smallest size.
