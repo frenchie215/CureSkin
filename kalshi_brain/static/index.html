@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalshi Brain</title>
+<style>
+:root{
+  --bg:#0b0e12; --panel:#11161c; --panel2:#151b22; --line:#222b35; --text:#d7e0e8; --dim:#7d8a97;
+  --teal:#3fe0c5; --up:#2fd06a; --upbg:#123d24; --down:#ff4d5e; --downbg:#46161c; --yellow:#ffd23f;
+  --mono: "JetBrains Mono","SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:12px/1.35 var(--mono)}
+.top{display:flex;align-items:center;gap:18px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,var(--teal),#1f8f7d);display:grid;place-items:center;color:#062;font-weight:800}
+.brand b{font-size:14px;letter-spacing:.06em}.brand b span{color:var(--teal)}
+.brand small{display:block;color:var(--dim);font-size:10px;letter-spacing:.1em}
+.stats{margin-left:auto;display:flex;gap:26px;flex-wrap:wrap;align-items:flex-end}
+.stat label{display:block;color:var(--dim);font-size:9.5px;letter-spacing:.12em;text-transform:uppercase}
+.stat .v{font-size:22px;font-weight:700;letter-spacing:.02em}
+.stat .s{font-size:10px;color:var(--dim)}
+.pill{padding:4px 9px;border-radius:999px;border:1px solid var(--up);color:var(--up);font-size:10px;letter-spacing:.1em;font-weight:700}
+.pill.off{border-color:var(--down);color:var(--down)}
+.pill::before{content:"● "}
+.strip{display:flex;gap:22px;overflow:hidden;white-space:nowrap;padding:6px 16px;border-bottom:1px solid var(--line);color:var(--dim);font-size:11px}
+.strip .u{color:var(--up)}.strip .d{color:var(--down)}
+.grid{display:grid;gap:10px;padding:10px 16px;grid-template-columns:260px 1fr 330px}
+.grid2{display:grid;gap:10px;padding:0 16px 10px;grid-template-columns:1fr 330px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0}
+.ph{display:flex;justify-content:space-between;color:var(--dim);font-size:10px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
+.ph .live{color:var(--up)}
+.big{font-size:44px;font-weight:800;letter-spacing:.02em;line-height:1}
+.bar{height:4px;background:var(--line);border-radius:2px;margin:8px 0 10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--up)}
+.kv{display:flex;justify-content:space-between;padding:2px 0}.kv span:first-child{color:var(--dim)}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.yn div{border-radius:6px;padding:8px;font-weight:700}
+.yn .y{background:var(--upbg);border:1px solid #1f6b3c}.yn .n{background:var(--downbg);border:1px solid #6b1f29}
+.yn small{display:block;font-size:9.5px;color:var(--dim);font-weight:400;letter-spacing:.08em}
+.yn b{font-size:22px}
+.note{color:var(--dim);font-size:10.5px;margin-top:10px}
+canvas{display:block;width:100%}
+#chart{height:300px}
+.score{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.score .c{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px}
+.score label{color:var(--dim);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase}
+.score .v{font-size:24px;font-weight:800}.score .s{color:var(--dim);font-size:10px}
+.prog{margin-top:10px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px}
+.prog .v{font-size:22px;font-weight:800}
+#brainWrap{position:relative}
+#brain{height:440px;cursor:grab}
+.legend{display:flex;gap:14px;justify-content:center;color:var(--dim);font-size:10px;margin-top:4px;flex-wrap:wrap}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.tile{border-radius:5px;padding:4px 5px;text-align:center;position:relative;border:1px solid transparent}
+.tile.up{background:var(--upbg);border-color:#1f6b3c}.tile.down{background:var(--downbg);border-color:#6b1f29}
+.tile .t{font-size:9px;color:var(--dim)}.tile .p{font-size:15px;font-weight:800}
+.tile.up .p{color:var(--up)}.tile.down .p{color:var(--down)}
+.tile .m{font-size:9px;color:var(--dim)}
+.tile.miss::after{content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--yellow)}
+.foot{padding:6px 16px 14px;color:var(--dim);font-size:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.up{color:var(--up)}.down{color:var(--down)}
+@media (max-width:1100px){.grid,.grid2{grid-template-columns:1fr}.stats{margin-left:0}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">K</div>
+  <div class="brand"><b>KALSHI BRAIN <span>// KXBTC15M</span></b><small>PHASE 1 · DATA RECORDER · READ-ONLY · NO ORDERS</small></div>
+  <div class="stats">
+    <div class="stat"><label>BTC · stand-in</label><div class="v" id="hBtc">--</div><div class="s" id="hBtcChg">&nbsp;</div></div>
+    <div class="stat"><label>Window closes in</label><div class="v" id="hCd">--:--</div><div class="s" id="hTicker">&nbsp;</div></div>
+    <div class="stat"><label>YES (Up) costs</label><div class="v" id="hYes">--</div><div class="s">= market's chance of Up</div></div>
+    <div class="stat"><label>Recording</label><div class="v" id="hRec">--:--:--</div><div class="s" id="hMode">&nbsp;</div></div>
+    <span class="pill off" id="pill">RECORDER OFFLINE</span>
+  </div>
+</header>
+<div class="strip" id="strip"></div>
+
+<section class="grid">
+  <div class="panel">
+    <div class="ph"><span>Current window</span><span id="cwClose"></span></div>
+    <div class="big" id="cwCd">--:--</div>
+    <div class="bar"><i id="cwBar" style="width:0%"></i></div>
+    <div class="kv"><span>Target (Kalshi)</span><b id="cwTarget">--</b></div>
+    <div class="kv"><span>Stand-in now</span><b id="cwNow">--</b></div>
+    <div class="kv"><span>Distance to target</span><b id="cwDist">--</b></div>
+    <div class="yn">
+      <div class="y"><small>BUY YES · UP</small><b id="cwYes">--</b><small id="cwYesS"></small></div>
+      <div class="n"><small>BUY NO · DOWN</small><b id="cwNo">--</b><small id="cwNoS"></small></div>
+    </div>
+    <div class="note">Pays $1 if BTC's last-minute average finishes at or above the target. A price of 99¢ means the market thinks Up is about 99% likely.</div>
+  </div>
+  <div class="panel">
+    <div class="ph"><span>BTC live · stand-in = median of Coinbase, Kraken, Bitstamp · last 30 min</span><span class="live" id="feeds">-/3 feeds</span></div>
+    <canvas id="chart"></canvas>
+  </div>
+  <div class="panel">
+    <div class="ph"><span>Scoreboard</span><span class="live">All recorded windows</span></div>
+    <div class="score">
+      <div class="c"><label>Windows</label><div class="v" id="sN">0</div><div class="s" id="sNs">&nbsp;</div></div>
+      <div class="c"><label>Up %</label><div class="v" id="sUp">--</div><div class="s">coin flip = 50%</div></div>
+      <div class="c"><label>Stand-in agrees</label><div class="v" id="sAg">--</div><div class="s" id="sAgs">&nbsp;</div></div>
+      <div class="c"><label>Stand-in gap</label><div class="v" id="sGap">--</div><div class="s">avg vs official at close</div></div>
+    </div>
+    <div class="prog">
+      <div class="ph" style="margin:0"><span>Recording progress (goal: <span id="goal">7</span> days)</span></div>
+      <div class="v" id="pDay">Day 0.0 of 7</div>
+      <div class="bar"><i id="pBar" style="width:0%;background:var(--teal)"></i></div>
+      <div class="s" id="pMsg" style="color:var(--dim);font-size:10.5px">Recording…</div>
+    </div>
+  </div>
+</section>
+
+<section class="grid2">
+  <div class="panel" id="brainWrap">
+    <div class="ph"><span>Brain · every dot is one recorded 15-minute window</span><span class="live" id="bCount">0 windows</span></div>
+    <canvas id="brain"></canvas>
+    <div class="legend">
+      <span>around the ring = time of day · around the tube = day · spike = size of move · drag to rotate</span>
+      <span><i style="background:var(--up)"></i>Up</span><span><i style="background:var(--down)"></i>Down</span>
+      <span><i style="background:var(--yellow)"></i>stand-in missed</span><span><i style="background:#fff"></i>now</span>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ph"><span>Results · latest 35</span><span>last YES · move</span></div>
+    <div class="tiles" id="tiles"></div>
+  </div>
+</section>
+<div class="foot"><span>Read-only research tool. Records public prices; places no orders.</span><span id="upd"></span></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const usd = (v, d=2) => v==null ? "--" : "$" + v.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+const sgn = (v, d=2) => v==null ? "--" : (v>=0?"+":"−") + usd(Math.abs(v), d);
+const c = v => v==null ? "--" : (v>=1||v===0 ? v.toFixed(v%1?1:0) : v.toFixed(1)) + "¢";
+const pad = n => String(n).padStart(2,"0");
+const hhmm = ts => { const d=new Date(ts*1000); return pad(d.getHours())+":"+pad(d.getMinutes()); };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+let S = null, fetchedAt = 0;
+function simNow(){ if(!S) return Date.now()/1000; return S.sim_ts + (Date.now()/1000 - fetchedAt) * (S.speed||1); }
+
+async function poll(){
+  try{
+    const r = await fetch("/api/state",{cache:"no-store"}); S = await r.json(); fetchedAt = Date.now()/1000;
+    render();
+  }catch(e){ $("pill").className="pill off"; $("pill").textContent="DASHBOARD ERROR"; }
+  setTimeout(poll, 2000);
+}
+
+function render(){
+  const t = S.tick, sc = S.score, live = S.heartbeat_age < 90;
+  $("pill").className = "pill" + (live?"":" off"); $("pill").textContent = live ? "RECORDER LIVE" : "RECORDER OFFLINE";
+  $("hMode").textContent = S.mode==="demo" ? `demo mode · ${S.speed}× speed` : "live public feeds";
+  if(t){
+    $("hBtc").textContent = usd(t.btc);
+    if(S.btc_15m_ago){ const d=t.btc-S.btc_15m_ago; $("hBtcChg").innerHTML = `<span class="${d>=0?"up":"down"}">${d>=0?"▲":"▼"} ${usd(Math.abs(d))}</span> in 15 min`; }
+    $("hTicker").textContent = t.ticker;
+    const yes = (t.yes_bid+t.yes_ask)/2;
+    $("hYes").textContent = c(yes); $("hYes").className = "v " + (yes>=50?"up":"down");
+    $("cwTarget").textContent = usd(t.target); $("cwNow").textContent = usd(t.btc);
+    const dist = t.btc - t.target;
+    $("cwDist").innerHTML = `<span class="${dist>=0?"up":"down"}">${sgn(dist)} ${dist>=0?"above":"below"}</span>`;
+    $("cwYes").textContent = c(t.yes_ask); $("cwYesS").textContent = "bid " + c(t.yes_bid);
+    $("cwNo").textContent = c(t.no_ask); $("cwNoS").textContent = "bid " + c(t.no_bid);
+    $("cwClose").textContent = "closes " + hhmm(t.close_ts);
+    $("feeds").textContent = `${t.feeds}/3 feeds ${t.feeds===3?"live":"degraded"}`;
+  }
+  $("sN").textContent = sc.windows; $("sNs").textContent = `${sc.up} up · ${sc.down} down`;
+  $("sUp").textContent = sc.up_pct==null?"--":sc.up_pct.toFixed(1)+"%";
+  $("sAg").textContent = sc.agree_pct==null?"--":sc.agree_pct.toFixed(1)+"%";
+  $("sAgs").textContent = `${sc.agree} of ${sc.windows} windows`;
+  $("sGap").textContent = sc.gap==null?"--":sgn(sc.gap);
+  $("goal").textContent = S.goal_days;
+  $("bCount").textContent = `${sc.windows} windows`;
+  // strip
+  $("strip").innerHTML = S.latest.slice(0,12).map(w=>{
+    const up=w.result==="up"; return `<span>${hhmm(w.close_ts)} <span class="${up?"u":"d"}">${up?"▲":"▼"}</span> ${usd(w.target,0)} → ${usd(w.official??w.standin,0)}</span>`;}).join("");
+  // tiles
+  $("tiles").innerHTML = S.latest.map(w=>{
+    const up=w.result==="up", mv=(w.official??w.standin)-w.target, miss=w.result!==w.standin_result;
+    return `<div class="tile ${up?"up":"down"}${miss?" miss":""}" title="${w.ticker}${miss?" · stand-in missed":""}">
+      <div class="t">${hhmm(w.close_ts)}</div><div class="p">${c(w.last_yes)}</div><div class="m">${sgn(mv,0)}</div></div>`;}).join("");
+  $("upd").textContent = "updated " + new Date().toLocaleTimeString();
+  drawChart();
+}
+
+// ---------------------------------------------------------------- per-frame (clock + brain)
+function tickClock(){
+  if(S){
+    const now = simNow();
+    if(S.tick){
+      const left = Math.max(0, S.tick.close_ts - now);
+      const s = `${pad(Math.floor(left/60))}:${pad(Math.floor(left%60))}`;
+      $("hCd").textContent = s; $("cwCd").textContent = s;
+      $("cwBar").style.width = (100*(1-left/900)).toFixed(1)+"%";
+    }
+    if(S.start_ts){
+      const e = Math.max(0, now - S.start_ts), days = e/86400;
+      $("hRec").textContent = days>=1 ? `${Math.floor(days)}d ${pad(Math.floor(e%86400/3600))}:${pad(Math.floor(e%3600/60))}` :
+        `${pad(Math.floor(e/3600))}:${pad(Math.floor(e%3600/60))}:${pad(Math.floor(e%60))}`;
+      const shown = Math.min(days, S.goal_days);
+      $("pDay").textContent = `Day ${shown.toFixed(1)} of ${S.goal_days}`;
+      $("pBar").style.width = (100*shown/S.goal_days).toFixed(1)+"%";
+      $("pMsg").textContent = days >= S.goal_days ? "A full week recorded. Ready for Phase 2: backtest." :
+        `${(S.goal_days-days).toFixed(1)} days to go before Phase 2 (backtest).`;
+    }
+  }
+  drawBrain();
+  requestAnimationFrame(tickClock);
+}
+
+// ---------------------------------------------------------------- chart
+function fit(cv){ const r=cv.getBoundingClientRect(), d=devicePixelRatio||1;
+  if(cv.width!==Math.round(r.width*d)||cv.height!==Math.round(r.height*d)){cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);}
+  const g=cv.getContext("2d"); g.setTransform(d,0,0,d,0,0); return [g,r.width,r.height]; }
+
+function drawChart(){
+  const [g,W,H] = fit($("chart")); g.clearRect(0,0,W,H);
+  const pts = S.ticks; if(pts.length<2) { g.fillStyle=css("--dim"); g.fillText("waiting for data…",10,20); return; }
+  const tgt = S.tick && S.tick.target;
+  let lo=Math.min(...pts.map(p=>p.btc)), hi=Math.max(...pts.map(p=>p.btc));
+  if(tgt){lo=Math.min(lo,tgt);hi=Math.max(hi,tgt);} const padv=(hi-lo)*0.12||10; lo-=padv; hi+=padv;
+  const L=6, R=W-64, T=8, B=H-20, t0=pts[0].ts, t1=pts[pts.length-1].ts;
+  const x=ts=>L+(ts-t0)/(t1-t0||1)*(R-L), y=v=>B-(v-lo)/(hi-lo)*(B-T);
+  g.strokeStyle=css("--line"); g.fillStyle=css("--dim"); g.font="10px "+css("--mono"); g.lineWidth=1;
+  for(let i=0;i<=4;i++){ const v=lo+(hi-lo)*i/4, yy=y(v); g.beginPath(); g.moveTo(L,yy); g.lineTo(R,yy); g.stroke(); g.fillText(usd(v,0),R+6,yy+3); }
+  for(let k=0;k<=3;k++){ const ts=t0+(t1-t0)*k/3; g.fillText(hhmm(ts), Math.min(x(ts),R-30), H-5); }
+  const teal=css("--teal"), grad=g.createLinearGradient(0,T,0,B); grad.addColorStop(0,"rgba(63,224,197,.35)"); grad.addColorStop(1,"rgba(63,224,197,0)");
+  g.beginPath(); pts.forEach((p,i)=>i?g.lineTo(x(p.ts),y(p.btc)):g.moveTo(x(p.ts),y(p.btc)));
+  g.strokeStyle=teal; g.lineWidth=1.8; g.stroke();
+  g.lineTo(x(t1),B); g.lineTo(x(t0),B); g.closePath(); g.fillStyle=grad; g.fill();
+  // window boundaries
+  g.strokeStyle="rgba(255,255,255,.08)"; g.setLineDash([2,4]);
+  for(let ts=Math.ceil(t0/900)*900; ts<=t1; ts+=900){ g.beginPath(); g.moveTo(x(ts),T); g.lineTo(x(ts),B); g.stroke(); }
+  if(tgt){ g.strokeStyle=css("--yellow"); g.setLineDash([5,4]); g.beginPath(); g.moveTo(L,y(tgt)); g.lineTo(R,y(tgt)); g.stroke();
+    tag(g,R,y(tgt),usd(tgt,0),css("--yellow"),"#000"); }
+  g.setLineDash([]);
+  const last=pts[pts.length-1]; tag(g,R,y(last.btc),usd(last.btc,0),last.btc>=(tgt??0)?css("--up"):css("--down"),"#000");
+  g.fillStyle=teal; g.beginPath(); g.arc(x(last.ts),y(last.btc),3,0,7); g.fill();
+}
+function tag(g,x,y,txt,bg,fg){ g.fillStyle=bg; g.fillRect(x+2,y-7,60,14); g.fillStyle=fg; g.fillText(txt,x+6,y+3); }
+
+// ---------------------------------------------------------------- brain (3D torus)
+let rotY=0.6, rotX=-0.9, drag=null, auto=true;
+const bc=$("brain");
+bc.addEventListener("pointerdown",e=>{drag=[e.clientX,e.clientY,rotY,rotX];auto=false;bc.setPointerCapture(e.pointerId);bc.style.cursor="grabbing";});
+bc.addEventListener("pointermove",e=>{ if(!drag) return; rotY=drag[2]+(e.clientX-drag[0])*0.008; rotX=Math.max(-1.5,Math.min(1.5,drag[3]+(e.clientY-drag[1])*0.008)); });
+bc.addEventListener("pointerup",()=>{drag=null;bc.style.cursor="grab";setTimeout(()=>auto=true,4000);});
+
+function drawBrain(){
+  const [g,W,H]=fit(bc); g.clearRect(0,0,W,H);
+  if(!S) return;
+  if(auto) rotY+=0.0025;
+  const Rr=1.0, rr=0.38, scale=Math.min(W,H)*0.42, cx=W/2, cy=H/2;
+  const cy_=Math.cos(rotY), sy=Math.sin(rotY), cx_=Math.cos(rotX), sx=Math.sin(rotX);
+  const proj=(X,Y,Z)=>{ const x1=X*cy_+Z*sy, z1=-X*sy+Z*cy_; const y2=Y*cx_-z1*sx, z2=Y*sx+z1*cx_;
+    const f=3.2/(3.2+z2); return [cx+x1*scale*f, cy+y2*scale*f, z2]; };
+  const start=S.start_ts||0, goal=S.goal_days||7;
+  const torus=(theta,phi,h)=>{ const r=rr+h; return [(Rr+r*Math.cos(phi))*Math.cos(theta), r*Math.sin(phi), (Rr+r*Math.cos(phi))*Math.sin(theta)]; };
+  const angles=ts=>{ const d=new Date(ts*1000), tod=(d.getHours()*3600+d.getMinutes()*60+d.getSeconds())/86400;
+    const day=(ts-start)/86400; return [tod*2*Math.PI - Math.PI/2, (day/goal)*2*Math.PI]; };
+  // wireframe
+  g.lineWidth=0.6;
+  for(let i=0;i<24;i++){ const th=i/24*2*Math.PI; g.beginPath();
+    for(let j=0;j<=32;j++){ const p=proj(...torus(th,j/32*2*Math.PI,0)); j?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]); }
+    g.strokeStyle="rgba(63,224,197,.07)"; g.stroke(); }
+  for(let j=0;j<goal;j++){ const ph=j/goal*2*Math.PI; g.beginPath();
+    for(let i=0;i<=96;i++){ const p=proj(...torus(i/96*2*Math.PI,ph,0)); i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]); }
+    g.strokeStyle="rgba(63,224,197,.13)"; g.stroke(); }
+  // dots + spikes, depth-sorted
+  const up=css("--up"), dn=css("--down"), yl=css("--yellow");
+  const maxMv=Math.max(20,...S.windows.map(w=>Math.abs(w[3])));
+  const items=S.windows.map(w=>{ const [th,ph]=angles(w[0]); const h=Math.min(1,Math.abs(w[3])/maxMv)*0.32+0.02;
+    const a=proj(...torus(th,ph,0)), b=proj(...torus(th,ph,h)); return {a,b,z:a[2],col:w[1]?up:dn,miss:!w[2]}; });
+  items.sort((p,q)=>q.z-p.z);
+  for(const it of items){ const fade=Math.max(0.25,Math.min(1,0.8-it.z*0.5));
+    g.globalAlpha=fade*0.75; g.strokeStyle=it.col; g.lineWidth=1; g.beginPath(); g.moveTo(it.a[0],it.a[1]); g.lineTo(it.b[0],it.b[1]); g.stroke();
+    g.globalAlpha=fade; g.fillStyle=it.miss?yl:it.col; g.beginPath(); g.arc(it.b[0],it.b[1],it.miss?3:1.8,0,7); g.fill(); }
+  g.globalAlpha=1;
+  // "now" marker
+  const [th,ph]=angles(simNow()); const p=proj(...torus(th,ph,0.05)), pulse=3+2*Math.abs(Math.sin(Date.now()/300));
+  g.fillStyle="#fff"; g.beginPath(); g.arc(p[0],p[1],3,0,7); g.fill();
+  g.strokeStyle="rgba(255,255,255,.6)"; g.beginPath(); g.arc(p[0],p[1],3+pulse,0,7); g.stroke();
+  // midnight label
+  const m=proj(...torus(-Math.PI/2,Math.PI/2,0.15)); g.fillStyle=css("--dim"); g.font="10px "+css("--mono"); g.fillText("00:00",m[0]-14,m[1]);
+  const n=proj(...torus(Math.PI/2,Math.PI/2,0.15)); g.fillText("12:00",n[0]-14,n[1]);
+}
+
+addEventListener("resize",()=>S&&drawChart());
+poll(); requestAnimationFrame(tickClock);
+</script>
+</body>
+</html>
