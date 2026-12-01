@@ -1,0 +1,246 @@
+//@version=6
+// ════════════════════════════════════════════════════════════════════════════
+//  SCALP BRAIN // Commodities 5m
+//  A 5-minute scalping helper for TradingView: trend-filtered EMA cross signals
+//  with ATR stop / target, a live dashboard, and a scoreboard of how every past
+//  signal on the chart would have played out (costs included).
+//  It does NOT place orders. Paper-trade it before risking money.
+// ════════════════════════════════════════════════════════════════════════════
+indicator("Scalp Brain · Commodities 5m", shorttitle = "Scalp Brain", overlay = true, max_lines_count = 500, max_labels_count = 500)
+
+// ── Inputs ──────────────────────────────────────────────────────────────────
+grpS = "Signal"
+fastLen     = input.int(9, "Fast EMA", minval = 1, group = grpS)
+slowLen     = input.int(21, "Slow EMA", minval = 1, group = grpS)
+trendLen    = input.int(200, "Trend EMA (chart timeframe)", minval = 1, group = grpS)
+htfTf       = input.timeframe("15", "Higher-timeframe trend", group = grpS)
+htfLen      = input.int(50, "Higher-timeframe EMA", minval = 1, group = grpS)
+useVwap     = input.bool(true, "Require price on the right side of VWAP", group = grpS, tooltip = "Ignored automatically on symbols without volume (e.g. some CFDs).")
+rsiLen      = input.int(14, "RSI length", minval = 2, group = grpS)
+rsiLongMin  = input.float(50, "Long: RSI above", group = grpS)
+rsiLongMax  = input.float(70, "Long: RSI below (don't chase)", group = grpS)
+rsiShortMax = input.float(50, "Short: RSI below", group = grpS)
+rsiShortMin = input.float(30, "Short: RSI above (don't chase)", group = grpS)
+minAtrTicks = input.float(0, "Skip if ATR is below N ticks (0 = off)", minval = 0, group = grpS)
+
+grpR = "Risk / exits"
+atrLen    = input.int(14, "ATR length", minval = 1, group = grpR)
+slMult    = input.float(1.0, "Stop loss = ATR ×", minval = 0.1, step = 0.1, group = grpR)
+tpMult    = input.float(1.5, "Take profit = ATR ×", minval = 0.1, step = 0.1, group = grpR)
+maxBars   = input.int(12, "Close the trade after N bars", minval = 1, group = grpR, tooltip = "12 bars on 5m = 1 hour.")
+costTicks = input.float(2, "Cost per round trip (ticks)", minval = 0, group = grpR, tooltip = "Spread + commission + slippage, in ticks. Subtracted from every result in the scoreboard.")
+
+grpT = "Session"
+useSess = input.bool(false, "Only take signals inside the session", group = grpT)
+sess    = input.session("0800-1330", "Session", group = grpT)
+sessTz  = input.string("America/Chicago", "Session time zone", group = grpT)
+
+grpD = "Display"
+showDash   = input.bool(true, "Show dashboard", group = grpD)
+dashPos    = input.string("Top right", "Dashboard position", options = ["Top right", "Top left", "Bottom right", "Bottom left"], group = grpD)
+showGrid   = input.bool(true, "Show last-35 results grid", group = grpD)
+gridPos    = input.string("Bottom right", "Results grid position", options = ["Top right", "Top left", "Bottom right", "Bottom left"], group = grpD)
+showLevels = input.bool(true, "Draw entry / TP / SL lines", group = grpD)
+showBg     = input.bool(true, "Tint background by higher-timeframe trend", group = grpD)
+
+// ── Colours ─────────────────────────────────────────────────────────────────
+cUp   = #2fd06a
+cDn   = #ff4d5e
+cUpBg = #123d24
+cDnBg = #46161c
+cDim  = #7d8a97
+cTxt  = #d7e0e8
+cTeal = #3fe0c5
+cYel  = #ffd23f
+cPan  = #11161c
+cLine = #222b35
+
+posOf(s) =>
+    s == "Top left" ? position.top_left : s == "Bottom right" ? position.bottom_right : s == "Bottom left" ? position.bottom_left : position.top_right
+
+// ── Indicators ──────────────────────────────────────────────────────────────
+emaF = ta.ema(close, fastLen)
+emaS = ta.ema(close, slowLen)
+emaT = ta.ema(close, trendLen)
+vw   = ta.vwap(hlc3)
+rsi  = ta.rsi(close, rsiLen)
+atr  = ta.atr(atrLen)
+
+// Higher-timeframe trend from the last *closed* HTF bar (no repainting)
+htfEma   = request.security(syminfo.tickerid, htfTf, ta.ema(close, htfLen)[1], lookahead = barmerge.lookahead_on)
+htfClose = request.security(syminfo.tickerid, htfTf, close[1], lookahead = barmerge.lookahead_on)
+htfUp = htfClose > htfEma
+htfDn = htfClose < htfEma
+
+// Computed every bar on purpose (Pine v6 evaluates `and` lazily)
+crossUp  = ta.crossover(emaF, emaS)
+crossDn  = ta.crossunder(emaF, emaS)
+sessTime = time(timeframe.period, sess, sessTz)
+
+inSess      = not useSess or not na(sessTime)
+atrOk       = minAtrTicks == 0 or atr / syminfo.mintick >= minAtrTicks
+vwapLongOk  = not useVwap or na(vw) or close > vw
+vwapShortOk = not useVwap or na(vw) or close < vw
+
+longCond  = crossUp and close > emaT and htfUp and vwapLongOk and rsi > rsiLongMin and rsi < rsiLongMax and inSess and atrOk
+shortCond = crossDn and close < emaT and htfDn and vwapShortOk and rsi < rsiShortMax and rsi > rsiShortMin and inSess and atrOk
+
+// ── Trade tracking (one simulated trade at a time) ──────────────────────────
+var int   pos       = 0
+var float entry     = na
+var float tp        = na
+var float sl        = na
+var int   entryBar  = na
+var int   entryTime = na
+var line  lnEn      = na
+var line  lnTp      = na
+var line  lnSl      = na
+
+var array<float> rs    = array.new<float>()
+var array<int>   rDir  = array.new<int>()
+var array<int>   rTime = array.new<int>()
+var int   nTrades   = 0
+var int   nWins     = 0
+var float netR      = 0.0
+var float grossW    = 0.0
+var float grossL    = 0.0
+var int   firstTime = time
+
+// Exits: checked from the bar after entry. If stop and target are both touched
+// inside one bar we count it as a loss (conservative).
+if pos != 0 and bar_index > entryBar
+    risk  = math.max(math.abs(entry - sl), syminfo.mintick)
+    costR = costTicks * syminfo.mintick / risk
+    hitSl = pos == 1 ? low <= sl : high >= sl
+    hitTp = pos == 1 ? high >= tp : low <= tp
+    float exitR = na
+    string why  = ""
+    if hitSl
+        exitR := -1.0 - costR
+        why   := "stop"
+    else if hitTp
+        exitR := math.abs(tp - entry) / risk - costR
+        why   := "target"
+    else if bar_index - entryBar >= maxBars
+        exitR := (close - entry) * pos / risk - costR
+        why   := "time"
+    if not na(exitR)
+        nTrades += 1
+        netR    += exitR
+        if exitR > 0
+            nWins  += 1
+            grossW += exitR
+        else
+            grossL -= exitR
+        array.unshift(rs, exitR)
+        array.unshift(rDir, pos)
+        array.unshift(rTime, entryTime)
+        if array.size(rs) > 35
+            array.pop(rs)
+            array.pop(rDir)
+            array.pop(rTime)
+        rTxt = (exitR >= 0 ? "+" : "") + str.tostring(exitR, "#.##") + "R"
+        if showLevels
+            line.set_x2(lnEn, bar_index)
+            line.set_x2(lnTp, bar_index)
+            line.set_x2(lnSl, bar_index)
+            label.new(bar_index, pos == 1 ? high : low, rTxt, style = pos == 1 ? label.style_label_down : label.style_label_up, color = color.new(exitR >= 0 ? cUp : cDn, 30), textcolor = color.white, size = size.tiny)
+        alert(syminfo.ticker + " EXIT " + (pos == 1 ? "LONG" : "SHORT") + " (" + why + ") " + rTxt + " @ " + str.tostring(close, format.mintick), alert.freq_once_per_bar_close)
+        pos := 0
+
+// Entries: only on a closed bar, so signals don't flicker or repaint
+longSig  = pos == 0 and longCond and barstate.isconfirmed
+shortSig = pos == 0 and shortCond and barstate.isconfirmed
+
+if longSig or shortSig
+    pos       := longSig ? 1 : -1
+    entry     := close
+    sl        := close - pos * atr * slMult
+    tp        := close + pos * atr * tpMult
+    entryBar  := bar_index
+    entryTime := time
+    if showLevels
+        lnEn := line.new(bar_index, entry, bar_index + maxBars, entry, color = color.new(cTxt, 50), style = line.style_dotted)
+        lnTp := line.new(bar_index, tp, bar_index + maxBars, tp, color = cUp, style = line.style_dashed)
+        lnSl := line.new(bar_index, sl, bar_index + maxBars, sl, color = cDn, style = line.style_dashed)
+        label.new(bar_index, pos == 1 ? low : high, pos == 1 ? "BUY" : "SELL", style = pos == 1 ? label.style_label_up : label.style_label_down, color = pos == 1 ? cUp : cDn, textcolor = color.white, size = size.small)
+    alert(syminfo.ticker + (pos == 1 ? " BUY @ " : " SELL @ ") + str.tostring(entry, format.mintick) + " | TP " + str.tostring(tp, format.mintick) + " | SL " + str.tostring(sl, format.mintick), alert.freq_once_per_bar_close)
+
+alertcondition(longSig, "Scalp Brain BUY", "Scalp Brain BUY {{ticker}} @ {{close}}")
+alertcondition(shortSig, "Scalp Brain SELL", "Scalp Brain SELL {{ticker}} @ {{close}}")
+
+// ── Plots ───────────────────────────────────────────────────────────────────
+plot(emaF, "Fast EMA", color = cTeal, linewidth = 1)
+plot(emaS, "Slow EMA", color = cYel, linewidth = 1)
+plot(emaT, "Trend EMA", color = color.new(cDim, 20), linewidth = 2)
+plot(vw, "VWAP", color = color.new(#b48cff, 10), linewidth = 1)
+bgcolor(showBg ? (htfUp ? color.new(cUp, 94) : htfDn ? color.new(cDn, 94) : na) : na, title = "HTF trend")
+
+// ── Dashboard ───────────────────────────────────────────────────────────────
+fmtLeft(int ms) =>
+    s   = math.max(0, math.floor(ms / 1000))
+    m   = math.floor(s / 60)
+    sec = s % 60
+    str.tostring(m) + ":" + (sec < 10 ? "0" : "") + str.tostring(sec)
+
+pct(float v) =>
+    na(v) ? "--" : str.tostring(v, "#.0") + "%"
+
+rFmt(float v) =>
+    na(v) ? "--" : (v >= 0 ? "+" : "") + str.tostring(v, "#.##") + "R"
+
+row(table t, int r, string k, string v, color vc) =>
+    table.cell(t, 0, r, k, text_color = cDim, text_size = size.small, text_halign = text.align_left)
+    table.cell(t, 1, r, v, text_color = vc, text_size = size.small, text_halign = text.align_right)
+
+var table dash = table.new(posOf(dashPos), 2, 18, bgcolor = cPan, frame_color = cLine, frame_width = 1, border_color = cLine, border_width = 1)
+var table grid = table.new(posOf(gridPos), 5, 8, bgcolor = cPan, frame_color = cLine, frame_width = 1, border_color = cLine, border_width = 1)
+
+if barstate.isfirst
+    if showDash
+        table.cell(dash, 0, 0, "SCALP BRAIN // " + syminfo.ticker, text_color = cTeal, text_size = size.normal, text_halign = text.align_left)
+        table.merge_cells(dash, 0, 0, 1, 0)
+    if showGrid
+        table.cell(grid, 0, 0, "LAST 35 TRADES · newest first", text_color = cDim, text_size = size.small)
+        table.merge_cells(grid, 0, 0, 4, 0)
+
+if barstate.islast and showDash
+    trend5 = emaF > emaS and close > emaT ? 1 : emaF < emaS and close < emaT ? -1 : 0
+    risk   = math.max(math.abs(entry - sl), syminfo.mintick)
+    openR  = pos != 0 ? (close - entry) * pos / risk : na
+    winPct = nTrades > 0 ? nWins * 100.0 / nTrades : na
+    bePct  = 100.0 / (1.0 + tpMult / slMult)
+    pf     = grossL > 0 ? grossW / grossL : na
+    avgR   = nTrades > 0 ? netR / nTrades : na
+    left   = time_close - timenow
+
+    row(dash, 1, "Price", str.tostring(close, format.mintick), cTxt)
+    row(dash, 2, "Bar closes in", barstate.isrealtime and not na(time_close) ? fmtLeft(left) : "market closed", cTxt)
+    row(dash, 3, "Trend " + timeframe.period, trend5 == 1 ? "▲ UP" : trend5 == -1 ? "▼ DOWN" : "MIXED", trend5 == 1 ? cUp : trend5 == -1 ? cDn : cYel)
+    row(dash, 4, "Trend " + htfTf, htfUp ? "▲ UP" : htfDn ? "▼ DOWN" : "--", htfUp ? cUp : htfDn ? cDn : cDim)
+    row(dash, 5, "vs VWAP", na(vw) ? "n/a (no volume)" : (close >= vw ? "+" : "") + str.tostring(close - vw, format.mintick), na(vw) ? cDim : close >= vw ? cUp : cDn)
+    row(dash, 6, "RSI " + str.tostring(rsiLen), str.tostring(rsi, "#.0"), rsi > 70 ? cDn : rsi < 30 ? cUp : cTxt)
+    row(dash, 7, "ATR " + str.tostring(atrLen), str.tostring(atr, format.mintick) + "  (" + str.tostring(math.round(atr / syminfo.mintick)) + " ticks)", cTxt)
+    row(dash, 8, "Position", pos == 0 ? "FLAT · waiting for setup" : (pos == 1 ? "LONG @ " : "SHORT @ ") + str.tostring(entry, format.mintick), pos == 1 ? cUp : pos == -1 ? cDn : cDim)
+    row(dash, 9, "Target / Stop", pos == 0 ? "--" : str.tostring(tp, format.mintick) + " / " + str.tostring(sl, format.mintick), cTxt)
+    row(dash, 10, "Open P/L", pos == 0 ? "--" : rFmt(openR) + " · bar " + str.tostring(bar_index - entryBar) + "/" + str.tostring(maxBars), na(openR) ? cDim : openR >= 0 ? cUp : cDn)
+    row(dash, 11, "Trades on chart", str.tostring(nTrades) + "  (" + str.tostring(nWins) + "W · " + str.tostring(nTrades - nWins) + "L)", cTxt)
+    row(dash, 12, "Win rate", pct(winPct) + "  (need " + pct(bePct) + ")", na(winPct) ? cDim : winPct >= bePct ? cUp : cDn)
+    row(dash, 13, "Net result", rFmt(netR), netR >= 0 ? cUp : cDn)
+    row(dash, 14, "Avg per trade", rFmt(avgR), na(avgR) ? cDim : avgR >= 0 ? cUp : cDn)
+    row(dash, 15, "Profit factor", na(pf) ? "--" : str.tostring(pf, "#.00"), na(pf) ? cDim : pf >= 1 ? cUp : cDn)
+    row(dash, 16, "Tested since", str.format_time(firstTime, "yyyy-MM-dd", syminfo.timezone) + " · costs " + str.tostring(costTicks) + "t", cDim)
+    row(dash, 17, timeframe.period == "5" ? "Timeframe" : "⚠ Built for 5m", timeframe.period == "5" ? "5m ✓" : "chart is " + timeframe.period, timeframe.period == "5" ? cUp : cYel)
+
+if barstate.islast and showGrid
+    n = array.size(rs)
+    for i = 0 to 34
+        c = i % 5
+        r = 1 + math.floor(i / 5)
+        if i < n
+            v   = array.get(rs, i)
+            d   = array.get(rDir, i)
+            txt = (d == 1 ? "▲ " : "▼ ") + str.format_time(array.get(rTime, i), "HH:mm", syminfo.timezone) + "\n" + rFmt(v)
+            table.cell(grid, c, r, txt, bgcolor = v >= 0 ? cUpBg : cDnBg, text_color = v >= 0 ? cUp : cDn, text_size = size.tiny)
+        else
+            table.cell(grid, c, r, "·", text_color = cLine, text_size = size.tiny)
